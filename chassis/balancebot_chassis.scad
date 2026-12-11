@@ -68,6 +68,9 @@ stand_floor = rail_bot - stand_h;
 mid_y       = 156;        // mid deck length along Y
 nuc_y       = -39.5;      // Nucleo centre Y on the mid deck
 bb_y        = 45.6;       // breadboard centre Y on the mid deck
+nuc_wall_h  = 13;         // Nucleo corner wall height (board stands on its header pins, no posts)
+nuc_pin     = 6;          // ASSUMED header pin length under the Nucleo (measure) used only for the ghost board
+bb_end_leg  = 3.5;        // breadboard walls facing the tabbed end are this short so the interlock tabs (about 5 mm wide, 5.5 mm in from each side) clear them
 top_y       = 134;        // top deck length along Y
 top_by      = 35;         // battery centre Y on the top deck
 top_py      = -38;        // perfboard centre Y on the top deck
@@ -77,14 +80,15 @@ switch_z    = deck_z[2] + deck_t + 13;
 module hexpocket(h=2.8) { cylinder(d=6.8, h=h, $fn=6); }   // M3 nut: 5.5 across flats, 6.35 across corners
 
 // one L-shaped corner locator for a board of size sz centred at the origin (sx, sy = which corner)
-module one_corner(sz, sx, sy, leg=8, t=2, h=3, c=pocket_clear) {
+module one_corner(sz, sx, sy, leg=8, t=2, h=3, c=pocket_clear, leg2=-1) {
+  l2 = leg2 < 0 ? leg : leg2;      // leg2: length of the wall that faces the board's X end
   a = sz[0]/2 + c;  b = sz[1]/2 + c;
   translate([sx>0 ? a-leg : -a-t, sy>0 ? b : -b-t, 0]) cube([leg+t, t, h]);
-  translate([sx>0 ? a : -a-t, sy>0 ? b-leg : -b-t, 0]) cube([t, leg+t, h]);
+  translate([sx>0 ? a : -a-t, sy>0 ? b-l2 : -b-t, 0]) cube([t, l2+t, h]);
 }
 // four corner locators around a board
-module corner_locators(sz, leg=8, t=2, h=3, c=pocket_clear) {
-  for (sx=[-1,1], sy=[-1,1]) one_corner(sz, sx, sy, leg, t, h, c);
+module corner_locators(sz, leg=8, t=2, h=3, c=pocket_clear, leg2=-1) {
+  for (sx=[-1,1], sy=[-1,1]) one_corner(sz, sx, sy, leg, t, h, c, leg2);
 }
 // pillars under the corners of a board
 module pillars(sz, h=5, w=5) {
@@ -132,13 +136,10 @@ module mid_deck() {
   difference() {
     union() {
       deck_blank(deck_z[1], mid_y);
-      // Nucleo on pillars
-      translate([0, nuc_y, deck_z[1] + deck_t]) {
-        pillars(nucleo, h=5, w=6);
-        corner_locators(nucleo, leg=10, t=2, h=7);
-      }
+      // Nucleo: no posts, it stands on its own header pins; tall corner walls wrap the board edge
+      translate([0, nuc_y, deck_z[1] + deck_t]) corner_locators(nucleo, leg=10, t=2, h=nuc_wall_h);
       // breadboard (self-adhesive back) on a flat pad with corner locators; the IMU and the motor driver plug into it
-      translate([0, bb_y, deck_z[1] + deck_t]) corner_locators([breadboard[0], breadboard[1]], leg=10, t=2, h=4);
+      translate([0, bb_y, deck_z[1] + deck_t]) corner_locators([breadboard[0], breadboard[1]], leg=10, t=2, h=4, leg2=bb_end_leg);
     }
     // wire pass-through between the Nucleo and the breadboard (motor and encoder wires come up from the base deck here)
     translate([-30, (nuc_y + nucleo[1]/2 + 2.3 + bb_y - breadboard[1]/2 - 2.3)/2 - 6, deck_z[1] - 1]) cube([60, 12, deck_t + 2]);
@@ -228,7 +229,7 @@ module stand() {
 module ghosts(e=0) {
   color("dimgray", 0.9) for (s=[-1,1]) translate([0, s*(motor_gap/2 + motor_len/2), 0]) rotate([90, 0, 0]) cylinder(d=motor_dia - 2*e, h=motor_len - 2*e, center=true);
   color("black", 0.9) for (s=[-1,1]) translate([0, s*wheel_y, 0]) rotate([90, 0, 0]) cylinder(d=wheel_dia - 2*e, h=wheel_w - 2*e, center=true);
-  color("seagreen", 0.9) translate([-nucleo[0]/2 + e, nuc_y - nucleo[1]/2 + e, deck_z[1] + deck_t + 5 + e]) cube([nucleo[0] - 2*e, nucleo[1] - 2*e, 1.6 - 2*e]);
+  color("seagreen", 0.9) translate([-nucleo[0]/2 + e, nuc_y - nucleo[1]/2 + e, deck_z[1] + deck_t + nuc_pin + e]) cube([nucleo[0] - 2*e, nucleo[1] - 2*e, 1.6 - 2*e]);
   color("white", 0.9) translate([-breadboard[0]/2 + e, bb_y - breadboard[1]/2 + e, deck_z[1] + deck_t + e]) cube([breadboard[0] - 2*e, breadboard[1] - 2*e, breadboard[2] - 2*e]);
   color("royalblue", 0.9) translate([-battery[0]/2 + e, top_by - battery[1]/2 + e, deck_z[2] + deck_t + e]) cube([battery[0] - 2*e, battery[1] - 2*e, battery[2] - 2*e]);
   color("goldenrod", 0.9) translate([-perfboard[0]/2 + e, top_py - perfboard[1]/2 + e, deck_z[2] + deck_t + 4 + e]) cube([perfboard[0] - 2*e, perfboard[1] - 2*e, 1.6 - 2*e]);
@@ -296,8 +297,8 @@ else if (part == "coupon") {
           translate([0, 0, motor_r + 4]) rotate([90, 0, 0]) cylinder(d=bore_d, h=cradle_w + 2, center=true);
         }
       }
-      translate([70, 40, deck_t]) one_corner([breadboard[0], breadboard[1]], 1, 1, leg=10, t=2, h=4);
-      translate([82 - nucleo[0]/2, 12 - nucleo[1]/2, deck_t]) one_corner(nucleo, 1, 1, leg=10, t=2, h=7);
+      translate([70, 40, deck_t]) one_corner([breadboard[0], breadboard[1]], 1, 1, leg=10, t=2, h=4, leg2=bb_end_leg);
+      translate([82 - nucleo[0]/2, 12 - nucleo[1]/2, deck_t]) one_corner(nucleo, 1, 1, leg=10, t=2, h=nuc_wall_h);
     }
     for (sx=[-1,1]) translate([28 + sx*screw_x, 30, -1]) cylinder(d=3 + 2*hole_clear, h=40);
     for (sx=[-1,1]) translate([28 + sx*screw_x, 30, -0.01]) hexpocket();
