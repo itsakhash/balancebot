@@ -18,15 +18,17 @@ motor_dia   = 24.84;   // measured: JGA25-370 body and gearbox diameter
 motor_len   = 57.6;    // measured: back of the encoder cylinder to the gearbox face (shaft, ring and hub not included)
 motor_gap   = 10;      // space between the two motors' inner ends
 wheel_dia   = 68.84;   // measured: outer diameter including the tire
-wheel_w     = 27;      // NOMINAL wheel width (measure)
+wheel_w     = 33;      // ruler: 32 to 34 mm including the hub (measure with calipers when possible)
 wheel_clear = 3;       // gap between motor end and wheel
 nucleo      = [82.44, 69.85];   // measured: X (long side), Y
 breadboard  = [82, 54, 9];   // from the listing drawing (82 x 54 x 9 mm half-size board): measure to confirm
 imu         = [20.23, 15.7]; // measured GY-521 footprint (plugs into the breadboard; used by no printed part)
 imu_rot     = 0;            // kept for the assembly view only
 driver      = [21.16, 18.1]; // measured TB6612 module
-perfboard   = [70, 50];
-battery     = [80, 42, 18.6]; // from the 2S1P holder listing (42 x 80 x 18.6 mm); measure when it arrives
+perfboard   = [90, 70];   // ruler measurement
+pb_t        = 2;           // perfboard thickness: 2 mm assumed (a bit thicker than the usual 1.6)
+pb_clear    = 0.6;         // looser seat for the perfboard (rough edges)
+battery     = [78, 35, 17];   // PLACEHOLDER for a 2S LiPo pack (about 73-78 x 33-35 x 16-19); only drawn as a ghost, no printed seat
 switch_d    = 20.2;         // round rocker switch, 20 mm body (listing): panel hole diameter
 switch_pocket_d = 23.5;     // recess on the inner face so the snap tabs catch on a thin web
 switch_web  = 1.8;          // panel thickness left at the switch hole
@@ -72,10 +74,10 @@ nuc_wall_h  = 13;         // Nucleo corner wall height (board stands on its head
 nuc_pin     = 6;          // ASSUMED header pin length under the Nucleo (measure) used only for the ghost board
 bb_end_leg  = 3.5;        // breadboard walls facing the tabbed end are this short so the interlock tabs (about 5 mm wide, 5.5 mm in from each side) clear them
 top_y       = 134;        // top deck length along Y
-top_by      = 35;         // battery centre Y on the top deck
-top_py      = -38;        // perfboard centre Y on the top deck
-switch_y    = 0;          // rocker switch Y on the back rail (between the battery and the perfboard)
-switch_z    = deck_z[2] + deck_t + 13;
+top_by      = 40;         // battery centre Y on the top deck (ghost only; the pack is strapped on)
+top_py      = -27;        // perfboard centre Y on the top deck
+switch_y    = 47;         // rocker switch Y on the back rail: solid rail beyond the wiring window, above the breadboard
+switch_z    = (deck_z[1] + deck_t + deck_z[2]) / 2;   // halfway up the gap between the mid and top decks
 
 module hexpocket(h=2.8) { cylinder(d=6.8, h=h, $fn=6); }   // M3 nut: 5.5 across flats, 6.35 across corners
 
@@ -147,21 +149,22 @@ module mid_deck() {
 }
 
 module top_deck() {
-  by = top_by;    // battery centre Y
+  by = top_by;    // battery zone centre Y (strapped on, no printed walls)
   py = top_py;    // perfboard centre Y
   difference() {
     union() {
       deck_blank(deck_z[2], top_y);
-      translate([0, by, deck_z[2] + deck_t]) corner_locators([battery[0], battery[1]], leg=12, t=2.4, h=10);
       translate([0, py, deck_z[2] + deck_t]) {
         pillars(perfboard, h=4, w=5);
-        corner_locators(perfboard, leg=8, t=2, h=6);
+        corner_locators(perfboard, leg=8, t=2, h=4 + pb_t + 3, c=pb_clear);
       }
     }
-    // two strap slots either side of the battery, at two X positions
-    for (sx=[-22, 22], sy=[-1, 1])
-      translate([sx - 5, by + sy*(battery[1]/2 + 5) - 1.3, deck_z[2] - 1]) cube([10, 2.6, deck_t + 2]);
-    translate([0, py, 0]) tie_slots(perfboard, deck_z[2]);
+    // strap slots for the battery pack: three pairs across the deck, a strap goes over the pack from one side to the other
+    for (sx=[-1, 1], yy=[by - 18, by, by + 18])
+      translate([sx*42 - 4, yy - 1.3, deck_z[2] - 1]) cube([8, 2.6, deck_t + 2]);
+    // zip-tie slots under the perfboard (ties go over the board between the parts)
+    for (sx=[-1, 1], sy=[-1, 1])
+      translate([sx*perfboard[0]/4 - 4, py + sy*(perfboard[1]/2 - 9) - 1.3, deck_z[2] - 1]) cube([8, 2.6, deck_t + 2]);
   }
 }
 
@@ -174,7 +177,7 @@ module rail(back=false) {
       translate([-1, ty - tab_w/2 - 0.2, deck_z[i] - 0.2]) cube([rail_t + 2, tab_w + 0.4, deck_t + 0.4]);
     // wiring windows between the decks
     for (i=[0:1])
-      translate([-1, -35, deck_z[i] + deck_t + win_pad]) cube([rail_t + 2, 70, deck_z[i+1] - deck_z[i] - deck_t - 2*win_pad]);
+      translate([-1, -35, deck_z[i] + deck_t + win_pad]) cube([rail_t + 2, back ? 63 : 70, deck_z[i+1] - deck_z[i] - deck_t - 2*win_pad]);
     // M3 holes for the outrigger legs
     for (ys=[-leg_y, leg_y], dz=[8, 20])
       translate([-1, ys, leg_z + dz]) rotate([0, 90, 0]) cylinder(d=3 + 2*hole_clear, h=rail_t + 2);
@@ -232,7 +235,7 @@ module ghosts(e=0) {
   color("seagreen", 0.9) translate([-nucleo[0]/2 + e, nuc_y - nucleo[1]/2 + e, deck_z[1] + deck_t + nuc_pin + e]) cube([nucleo[0] - 2*e, nucleo[1] - 2*e, 1.6 - 2*e]);
   color("white", 0.9) translate([-breadboard[0]/2 + e, bb_y - breadboard[1]/2 + e, deck_z[1] + deck_t + e]) cube([breadboard[0] - 2*e, breadboard[1] - 2*e, breadboard[2] - 2*e]);
   color("royalblue", 0.9) translate([-battery[0]/2 + e, top_by - battery[1]/2 + e, deck_z[2] + deck_t + e]) cube([battery[0] - 2*e, battery[1] - 2*e, battery[2] - 2*e]);
-  color("goldenrod", 0.9) translate([-perfboard[0]/2 + e, top_py - perfboard[1]/2 + e, deck_z[2] + deck_t + 4 + e]) cube([perfboard[0] - 2*e, perfboard[1] - 2*e, 1.6 - 2*e]);
+  color("goldenrod", 0.9) translate([-perfboard[0]/2 + e, top_py - perfboard[1]/2 + e, deck_z[2] + deck_t + 4 + e]) cube([perfboard[0] - 2*e, perfboard[1] - 2*e, pb_t - 2*e]);
   // rocker switch body behind the back rail
   color("black", 0.9) translate([-rail_x + e, switch_y, switch_z]) rotate([0, 90, 0]) cylinder(d=20 - 2*e, h=24 - 2*e);
 }
